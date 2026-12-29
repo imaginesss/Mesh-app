@@ -43,13 +43,20 @@ jobs:
           gradle-version: wrapper
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
-      - name: Aceptar licencias y preparar plataforma Android
+      - name: Verificar configuración de Android SDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install "platform-tools"
-          sdkmanager --install "platforms;android-37.0" || sdkmanager --install "platforms;android-37" || true
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+          test -n "$SDK_DIR" && test -d "$SDK_DIR"
+          command -v sdkmanager
+          sdkmanager --version
+          test -d "$SDK_DIR/licenses" && ls -1 "$SDK_DIR/licenses"
 
       - name: Preparar archivo debug.keystore
         run: |
@@ -72,7 +79,7 @@ jobs:
           fi
 
       - name: Compilar APK de depuración
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        run: ./gradlew --no-daemon assembleDebug
 
       - name: Verificar APK y registrar checksum SHA-256
         run: |
