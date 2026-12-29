@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "Business": {
+      "title": "Business",
+      "description": "Comercio o negocio registrado en Mesh.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Nombre del negocio" },
+        "category": { "type": "string", "description": "Rubro comercial" },
+        "phone": { "type": "string", "description": "Teléfono o WhatsApp" },
+        "address": { "type": "string", "description": "Dirección física" },
+        "currency": { "type": "string", "enum": ["PEN"], "description": "Moneda (PEN)" },
+        "ownerUid": { "type": "string", "description": "UID del propietario" },
+        "memberUids": { "type": "array", "description": "UIDs autorizados (máx 50)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()" }
+      },
+      "required": ["name", "currency", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Trabajador o propietario con rol y permisos dentro de un negocio.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "userUid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["PROPIETARIO", "ADMINISTRADOR", "CAJERO"] },
+        "canViewReports": { "type": "boolean" },
+        "canManageProducts": { "type": "boolean" },
+        "canManageExpenses": { "type": "boolean" },
+        "canVoidSales": { "type": "boolean" },
+        "canCloseCash": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "userUid", "email", "displayName", "role", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Producto del catálogo sin control de inventario.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "name": { "type": "string" },
+        "salePrice": { "type": "number" },
+        "costPrice": { "type": "number" },
+        "active": { "type": "boolean" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "salePrice", "costPrice", "active", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Cliente del negocio con historial de compras y deuda.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "notes": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Venta registrada al contado o al crédito con ítems incrustados.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "saleType": { "type": "string", "enum": ["CONTADO", "CREDITO"] },
+        "paymentMethod": { "type": "string", "enum": ["EFECTIVO", "YAPE"] },
+        "status": { "type": "string", "enum": ["ACTIVA", "ANULADA"] },
+        "voidReason": { "type": "string" },
+        "voidedByUid": { "type": "string" },
+        "voidedByName": { "type": "string" },
+        "workerUid": { "type": "string" },
+        "workerName": { "type": "string" },
+        "occurredAtMillis": { "type": "number" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "customerId", "customerName", "items", "total", "totalCost", "paidAmount", "saleType", "paymentMethod", "status", "workerUid", "workerName", "occurredAtMillis", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "CustomerPayment": {
+      "title": "CustomerPayment",
+      "description": "Pago o abono a una venta al crédito (no genera nueva venta).",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "saleId": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["EFECTIVO", "YAPE"] },
+        "note": { "type": "string" },
+        "workerUid": { "type": "string" },
+        "workerName": { "type": "string" },
+        "occurredAtMillis": { "type": "number" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "customerId", "customerName", "amount", "paymentMethod", "workerUid", "workerName", "occurredAtMillis", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Gasto general o costo individual de producto.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "concept": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["EFECTIVO", "YAPE"] },
+        "productCost": { "type": "boolean" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "workerUid": { "type": "string" },
+        "workerName": { "type": "string" },
+        "occurredAtMillis": { "type": "number" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "concept", "amount", "paymentMethod", "productCost", "workerUid", "workerName", "occurredAtMillis", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "CashSession": {
+      "title": "CashSession",
+      "description": "Sesión diaria compartida de caja con separación Efectivo y Yape.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "status": { "type": "string", "enum": ["ABIERTA", "CERRADA"] },
+        "openingCash": { "type": "number" },
+        "openingYape": { "type": "number" },
+        "expectedCash": { "type": "number" },
+        "expectedYape": { "type": "number" },
+        "countedCash": { "type": "number" },
+        "countedYape": { "type": "number" },
+        "openedByUid": { "type": "string" },
+        "openedByName": { "type": "string" },
+        "closedByUid": { "type": "string" },
+        "closedByName": { "type": "string" },
+        "openedAtMillis": { "type": "number" },
+        "closedAtMillis": { "type": "number" },
+        "closingNote": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "status", "openingCash", "openingYape", "openedByUid", "openedByName", "openedAtMillis", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "CashMovement": {
+      "title": "CashMovement",
+      "description": "Movimiento manual o vinculado de ingreso, egreso o retiro en caja.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "sessionId": { "type": "string" },
+        "movementType": { "type": "string", "enum": ["INGRESO", "EGRESO", "RETIRO"] },
+        "paymentMethod": { "type": "string", "enum": ["EFECTIVO", "YAPE"] },
+        "amount": { "type": "number" },
+        "concept": { "type": "string" },
+        "workerUid": { "type": "string" },
+        "workerName": { "type": "string" },
+        "occurredAtMillis": { "type": "number" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "sessionId", "movementType", "paymentMethod", "amount", "concept", "workerUid", "workerName", "occurredAtMillis", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Notificación o recordatorio de deuda/cierre.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "notifType": { "type": "string", "enum": ["DEUDA", "RECORDATORIO", "CIERRE_CAJA", "NEGOCIO"] },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "customerId": { "type": "string" },
+        "readFlag": { "type": "boolean" },
+        "dueAtMillis": { "type": "number" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "notifType", "title", "body", "readFlag", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro inmutable de auditoría de acciones por trabajador.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "occurredAtMillis": { "type": "number" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "actorUid", "actorName", "action", "entityType", "entityId", "summary", "occurredAtMillis", "ownerUid", "memberUids", "createdAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Invitación por correo a un trabajador para unirse a un negocio.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string" },
+        "businessName": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMINISTRADOR", "CAJERO"] },
+        "status": { "type": "string", "enum": ["PENDIENTE", "ACEPTADA", "RECHAZADA"] },
+        "invitedByUid": { "type": "string" },
+        "invitedByName": { "type": "string" },
+        "acceptedByUid": { "type": "string" },
+        "acceptedByName": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "businessName", "email", "role", "status", "invitedByUid", "invitedByName", "ownerUid", "memberUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/businesses/{businessId}": { "schema": "Business", "description": "Negocios del usuario" },
+    "/businesses/{businessId}/members/{memberUid}": { "schema": "BusinessMember", "description": "Trabajadores y permisos" },
+    "/businesses/{businessId}/products/{productId}": { "schema": "Product", "description": "Productos del catálogo" },
+    "/businesses/{businessId}/customers/{customerId}": { "schema": "Customer", "description": "Clientes y deudas" },
+    "/businesses/{businessId}/sales/{saleId}": { "schema": "Sale", "description": "Ventas registradas" },
+    "/businesses/{businessId}/payments/{paymentId}": { "schema": "CustomerPayment", "description": "Pagos de deudas" },
+    "/businesses/{businessId}/expenses/{expenseId}": { "schema": "Expense", "description": "Gastos registrados" },
+    "/businesses/{businessId}/cash_sessions/{sessionId}": { "schema": "CashSession", "description": "Sesiones diarias de caja" },
+    "/businesses/{businessId}/cash_movements/{movementId}": { "schema": "CashMovement", "description": "Movimientos de caja" },
+    "/businesses/{businessId}/notifications/{notifId}": { "schema": "AppNotification", "description": "Notificaciones y recordatorios" },
+    "/businesses/{businessId}/audit_logs/{logId}": { "schema": "AuditLog", "description": "Auditoría inmutable" },
+    "/invitations/{inviteId}": { "schema": "Invitation", "description": "Invitaciones por correo" }
+  }
+}

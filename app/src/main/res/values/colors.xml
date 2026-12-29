@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mesh_bg">#100E16</color>
+    <color name="mesh_surface">#191621</color>
+    <color name="mesh_primary">#29213D</color>
+    <color name="mesh_accent">#66528E</color>
+    <color name="mesh_highlight">#B6A4DF</color>
+    <color name="mesh_border">#302A3B</color>
+    <color name="mesh_text">#F6F3FA</color>
+    <color name="mesh_text_secondary">#A59CAF</color>
+    <color name="mesh_success">#63C99A</color>
+    <color name="mesh_warning">#E9B96B</color>
+    <color name="mesh_error">#E47783</color>
+</resources>

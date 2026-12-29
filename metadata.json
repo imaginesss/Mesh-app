@@ -1,0 +1,6 @@
+{
+  "name": "Mesh",
+  "description": "Sistema de gestión comercial para pequeños negocios en Perú: ventas, clientes, deudas, gastos, caja compartida, reportes y modo offline con sincronización en la nube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">Mesh</string>
+    <string name="nav_home">Inicio</string>
+    <string name="nav_sales">Ventas</string>
+    <string name="nav_clients">Clientes</string>
+    <string name="nav_cash">Caja</string>
+    <string name="nav_reports">Reportes</string>
+    <string name="sign_in_google">Continuar con Google</string>
+    <string name="auth_subtitle">Gestiona ventas, deudas, gastos y caja desde tu teléfono. Funciona sin conexión.</string>
+    <string name="quick_new_sale">Nueva venta</string>
+    <string name="quick_new_expense">Nuevo gasto</string>
+    <string name="sync_synced">Sincronizado</string>
+    <string name="sync_offline">Sin conexión</string>
+    <string name="sync_pending">Pendientes por sincronizar</string>
+    <string name="sync_now">Sincronizar ahora</string>
+    <string name="empty_sales_title">Aún no tienes ventas</string>
+    <string name="empty_sales_hint">Registra tu primera venta al contado o al crédito en segundos.</string>
+    <string name="empty_clients_title">Sin clientes registrados</string>
+    <string name="empty_clients_hint">Agrega clientes para llevar control de compras y deudas pendientes.</string>
+    <string name="empty_products_title">Tu catálogo está vacío</string>
+    <string name="empty_products_hint">Crea productos con precio de venta y costo para calcular tu ganancia.</string>
+    <string name="empty_expenses_title">Sin gastos registrados</string>
+    <string name="empty_expenses_hint">Registra tus compras diarias como pollo, arroz, aceite o transporte.</string>
+    <string name="currency_prefix">S/</string>
+</resources>
