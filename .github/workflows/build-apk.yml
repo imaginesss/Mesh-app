@@ -31,16 +31,12 @@ jobs:
       - name: Asegurar permisos de ejecución en gradlew
         run: chmod +x gradlew
 
-      - name: Configurar Java 21 (Temurin)
+      - name: Configurar Java 21 (Temurin) y caché de Gradle
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
-      - name: Configurar caché de Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: wrapper
+          cache: gradle
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
