@@ -19,6 +19,11 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    // Configura aquí tu repositorio público de GitHub para detectar actualizaciones automáticas.
+    // Ejemplo: GITHUB_OWNER = "tu-usuario", GITHUB_REPO = "mesh-android"
+    buildConfigField("String", "GITHUB_OWNER", "\"\"")
+    buildConfigField("String", "GITHUB_REPO", "\"\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 

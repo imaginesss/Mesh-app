@@ -55,11 +55,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.update.UpdateDialog
+import com.example.update.UpdateManager
+import com.example.update.UpdateStatus
 import com.example.data.MeshRepository
 import com.example.data.local.MeshDatabase
 import com.example.data.prefs.MeshPreferences
@@ -133,6 +139,28 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun MeshRoot() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val updateManager = remember(context.applicationContext) {
+        UpdateManager(context.applicationContext)
+    }
+    val updateStatus by updateManager.status.collectAsStateWithLifecycle()
+    val showUpdateDialog by updateManager.showDialog.collectAsStateWithLifecycle()
+
+    LaunchedEffect(updateManager) {
+        updateManager.checkForUpdates(manual = false)
+    }
+
+    DisposableEffect(lifecycleOwner, updateManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateManager.onHostResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -147,13 +175,34 @@ private fun MeshRoot() {
         AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
     } else {
         key(user.uid) {
-            MeshAppShell(user = user)
+            MeshAppShell(
+                user = user,
+                updateStatus = updateStatus,
+                onCheckUpdates = { updateManager.checkForUpdates(manual = true) },
+                onOpenUpdateModal = { updateManager.openDialog() },
+            )
         }
+    }
+
+    if (showUpdateDialog) {
+        UpdateDialog(
+            status = updateStatus,
+            onDismiss = { updateManager.dismissDialog() },
+            onCheckAgain = { updateManager.checkForUpdates(manual = true) },
+            onUpdateNow = { release -> updateManager.startDownloadAndInstall(release) },
+            onRequestPermission = { updateManager.requestInstallPermission() },
+            onRetryInstall = { updateManager.retryLaunchInstaller() },
+        )
     }
 }
 
 @Composable
-private fun MeshAppShell(user: FirebaseUser) {
+private fun MeshAppShell(
+    user: FirebaseUser,
+    updateStatus: UpdateStatus,
+    onCheckUpdates: () -> Unit,
+    onOpenUpdateModal: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -328,6 +377,9 @@ private fun MeshAppShell(user: FirebaseUser) {
                             )
                             SubRoute.SETTINGS -> SettingsScreen(
                                 state = state,
+                                updateStatus = updateStatus,
+                                onCheckUpdates = onCheckUpdates,
+                                onOpenUpdateModal = onOpenUpdateModal,
                                 onBack = { subRoute = SubRoute.NONE },
                                 onSyncNow = { vm.syncNow() },
                                 onOpenBusinesses = { subRoute = SubRoute.BUSINESSES },

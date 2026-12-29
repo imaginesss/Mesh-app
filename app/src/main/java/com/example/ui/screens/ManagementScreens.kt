@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -59,6 +61,8 @@ import com.example.ui.components.MeshSegmentedToggle
 import com.example.ui.components.MeshStatusPill
 import com.example.ui.components.MeshTextField
 import com.example.ui.components.SectionHeader
+import com.example.update.UpdateSettingsCard
+import com.example.update.UpdateStatus
 import com.example.ui.theme.MeshError
 import com.example.ui.theme.MeshHighlight
 import com.example.ui.theme.MeshPrimaryContainer
@@ -485,6 +489,9 @@ fun NotificationsScreen(
 @Composable
 fun SettingsScreen(
     state: MeshUiState,
+    updateStatus: UpdateStatus,
+    onCheckUpdates: () -> Unit,
+    onOpenUpdateModal: () -> Unit,
     onBack: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenBusinesses: () -> Unit,
@@ -504,7 +511,10 @@ fun SettingsScreen(
         }
 
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MeshCard(padding = 16.dp) {
@@ -557,6 +567,12 @@ fun SettingsScreen(
                 )
             }
 
+            UpdateSettingsCard(
+                status = updateStatus,
+                onCheckUpdates = onCheckUpdates,
+                onOpenUpdateModal = onOpenUpdateModal,
+            )
+
             MeshCard(padding = 14.dp, onClick = onOpenBusinesses) {
                 Text("Negocios e invitaciones", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = MeshTextPrimary)
                 Text("Crear, editar o cambiar de negocio (${state.businesses.size})", style = MaterialTheme.typography.bodySmall, color = MeshTextSecondary)
@@ -579,6 +595,8 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "sign_out_button",
             )
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
