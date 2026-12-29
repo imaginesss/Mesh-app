@@ -59,7 +59,7 @@ jobs:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          EXPECTED_SHA1="5E:E8:9C:8C:7E:0D:BA:88:F7:BD:58:DA:35:10:02:33:58:C1:1A:83"
+          EXPECTED_SHA1="5E:E8:9C:8C:7E:0D:BA:8B:F7:BD:58:DA:35:1C:02:33:5B:C1:1A:83"
           KEYSTORE_PATH="$HOME/.android/debug.keystore"
           STORE_PASS="android"
           KEY_PASS="android"
