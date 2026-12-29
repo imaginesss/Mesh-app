@@ -2,6 +2,7 @@ package com.example
 
 import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -72,6 +73,7 @@ import com.example.data.prefs.MeshPreferences
 import com.example.data.remote.MeshSyncEngine
 import com.example.data.remote.NetworkMonitor
 import com.example.ui.MeshViewModel
+import com.example.ui.screens.AUTH_LOG_TAG
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BusinessesScreen
 import com.example.ui.screens.CashScreen
@@ -164,6 +166,8 @@ private fun MeshRoot() {
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
+            val hasUser = auth.currentUser != null
+            Log.d(AUTH_LOG_TAG, "[Sesión] AuthStateListener actualizado: authenticated=$hasUser")
             currentUser = auth.currentUser
         }
         Firebase.auth.addAuthStateListener(listener)
@@ -172,9 +176,21 @@ private fun MeshRoot() {
 
     val user = currentUser
     if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+        LaunchedEffect(Unit) {
+            Log.d(AUTH_LOG_TAG, "[Navegación] Mostrando AuthScreen")
+        }
+        AuthScreen(
+            onAuthSuccess = {
+                val active = Firebase.auth.currentUser
+                Log.d(AUTH_LOG_TAG, "[Sesión] Callback onAuthSuccess recibido: hasCurrentUser=${active != null}")
+                currentUser = active
+            }
+        )
     } else {
         key(user.uid) {
+            LaunchedEffect(user.uid) {
+                Log.d(AUTH_LOG_TAG, "[Navegación] Navegando al panel principal (MeshAppShell)")
+            }
             MeshAppShell(
                 user = user,
                 updateStatus = updateStatus,

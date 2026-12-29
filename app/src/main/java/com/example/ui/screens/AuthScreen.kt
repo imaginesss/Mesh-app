@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +59,13 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialCustomException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
+import com.example.BuildConfig
 import com.example.R
 import com.example.core.findActivity
 import com.example.ui.components.MeshCard
@@ -74,7 +83,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -83,6 +94,93 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.util.Locale
+
+internal const val AUTH_LOG_TAG = "MeshAuth"
+
+private fun resolveWebClientId(context: Context): Result<String> = runCatching {
+    context.getString(R.string.default_web_client_id).trim()
+}.mapCatching { clientId ->
+    require(clientId.isNotBlank()) { "default_web_client_id está vacío" }
+    require(clientId.endsWith(".apps.googleusercontent.com")) { "default_web_client_id no tiene formato OAuth Web válido" }
+    clientId
+}
+
+@Suppress("DEPRECATION")
+private fun logDebugSigningDiagnostics(context: Context) {
+    if (!BuildConfig.DEBUG) return
+    runCatching {
+        val pm = context.packageManager
+        val pkgName = context.packageName
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageInfo(pkgName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            pm.getPackageInfo(pkgName, PackageManager.GET_SIGNATURES)
+        }
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val sInfo = info.signingInfo
+            if (sInfo == null) null
+            else if (sInfo.hasMultipleSigners()) sInfo.apkContentsSigners
+            else sInfo.signingCertificateHistory
+        } else {
+            info.signatures
+        }
+        val sha1 = sigs?.firstOrNull()?.let { sig ->
+            MessageDigest.getInstance("SHA-1")
+                .digest(sig.toByteArray())
+                .joinToString(":") { String.format(Locale.ROOT, "%02X", it) }
+        } ?: "NO_DISPONIBLE"
+        Log.d(AUTH_LOG_TAG, "[Config] package=$pkgName, certSha1=$sha1")
+    }.onFailure { err ->
+        Log.w(AUTH_LOG_TAG, "[Config] No se pudo leer SHA-1 de firma: ${err.javaClass.simpleName}")
+    }
+}
+
+private fun isLikelyProviderFailure(message: String?): Boolean {
+    if (message.isNullOrBlank()) return false
+    val lower = message.lowercase(Locale.ROOT)
+    return lower.contains("reauth") ||
+        lower.contains("28444") ||
+        lower.contains("developer console") ||
+        lower.contains("whitelisted") ||
+        lower.contains("signature") ||
+        lower.contains("sha") ||
+        lower.contains("[16]") ||
+        lower.contains("[10]") ||
+        lower.contains("16:") ||
+        lower.contains("10:") ||
+        lower.contains("api_not_connected") ||
+        lower.contains("not configured") ||
+        lower.contains("invalid")
+}
+
+private fun isLikelyUserDismissal(message: String?): Boolean {
+    if (message.isNullOrBlank()) return true
+    val lower = message.lowercase(Locale.ROOT)
+    return (lower.contains("cancel") || lower.contains("dismiss")) && !isLikelyProviderFailure(lower)
+}
+
+private fun mapCredentialExceptionMessage(e: GetCredentialException): String = when (e) {
+    is NoCredentialException -> "No se encontraron cuentas de Google disponibles en este dispositivo."
+    is GetCredentialProviderConfigurationException -> "Los servicios de Google Play no están configurados correctamente en este dispositivo."
+    is GetCredentialUnsupportedException -> "Este dispositivo no admite el inicio de sesión con Google."
+    is GetCredentialInterruptedException -> "El inicio de sesión se interrumpió. Intenta nuevamente."
+    is GetCredentialCustomException -> "Error de Google Sign-In (${e.type}). Verifica SHA-1 y configuración OAuth en Firebase."
+    else -> e.message?.takeIf { it.isNotBlank() }?.let { "No se pudo completar Google Sign-In: $it" }
+        ?: "No se pudo iniciar sesión con Google (${e.type})."
+}
+
+private fun mapFirebaseAuthErrorMessage(e: FirebaseAuthException): String {
+    return when (e.errorCode) {
+        "ERROR_INVALID_CREDENTIAL" -> "Credencial de Google inválida o expirada. Verifica SHA-1 y OAuth en Firebase."
+        "ERROR_OPERATION_NOT_ALLOWED" -> "El inicio de sesión con Google no está habilitado en Firebase Authentication."
+        "ERROR_USER_DISABLED" -> "Esta cuenta ha sido deshabilitada en Firebase."
+        "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" -> "Ya existe una cuenta con este correo usando otro método de inicio de sesión."
+        "ERROR_NETWORK_REQUEST_FAILED" -> "Error de red al conectar con Firebase. Verifica tu conexión a internet."
+        else -> "Error de Firebase Authentication (${e.errorCode})."
+    }
+}
 
 fun attemptAutoSignIn(
     context: Context,
@@ -91,20 +189,29 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
 ) {
+    Log.d(AUTH_LOG_TAG, "[AutoSignIn] Inicio de verificación automática de sesión")
+    logDebugSigningDiagnostics(context)
     if (Firebase.auth.currentUser != null) {
+        Log.d(AUTH_LOG_TAG, "[AutoSignIn] Sesión Firebase ya activa; navegando al panel")
         onAuthSuccess()
         return
     }
     val activity = context.findActivity() ?: run {
+        Log.w(AUTH_LOG_TAG, "[AutoSignIn] Sin Activity disponible")
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    if (activity.isFinishing || activity.isDestroyed) {
+        Log.w(AUTH_LOG_TAG, "[AutoSignIn] Activity finalizando o destruida")
         onUnauthenticated()
         return
     }
+    val clientId = resolveWebClientId(context).getOrElse { err ->
+        Log.w(AUTH_LOG_TAG, "[AutoSignIn] default_web_client_id no válido: ${err.message}")
+        onUnauthenticated()
+        return
+    }
+    Log.d(AUTH_LOG_TAG, "[AutoSignIn] default_web_client_id presente (len=${clientId.length})")
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -115,17 +222,44 @@ fun attemptAutoSignIn(
         .build()
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            Log.d(AUTH_LOG_TAG, "[AutoSignIn] Solicitando credencial autorizada a CredentialManager")
+            val response = credentialManager.getCredential(activity, request)
+            val cred = response.credential
+            Log.d(AUTH_LOG_TAG, "[AutoSignIn] Credencial recibida: class=${cred.javaClass.simpleName}, type=${cred.type}")
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val googleCred = GoogleIdTokenCredential.createFrom(cred.data)
+                val token = googleCred.idToken
+                if (token.isBlank()) {
+                    Log.e(AUTH_LOG_TAG, "[AutoSignIn] ID token vacío recibido del proveedor")
+                    onUnauthenticated()
+                    return@launch
+                }
+                Log.d(AUTH_LOG_TAG, "[AutoSignIn] ID token obtenido (len=${token.length}); autenticando en Firebase")
+                val authResult = Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                val signedIn = authResult.user != null && Firebase.auth.currentUser != null
+                Log.d(AUTH_LOG_TAG, "[AutoSignIn] Resultado FirebaseAuth: success=$signedIn")
+                if (signedIn) {
+                    onAuthSuccess()
+                } else {
+                    onUnauthenticated()
+                }
             } else {
+                Log.w(AUTH_LOG_TAG, "[AutoSignIn] Tipo de credencial no esperado: ${cred.type}")
                 onUnauthenticated()
             }
         } catch (e: CancellationException) {
+            Log.w(AUTH_LOG_TAG, "[AutoSignIn] Corrutina cancelada")
             throw e
-        } catch (_: Exception) {
+        } catch (e: NoCredentialException) {
+            Log.d(AUTH_LOG_TAG, "[AutoSignIn] Sin sesión previa autorizada")
+            onUnauthenticated()
+        } catch (e: FirebaseAuthException) {
+            Log.e(AUTH_LOG_TAG, "[AutoSignIn] FirebaseAuthException code=${e.errorCode}", e)
+            onUnauthenticated()
+        } catch (e: Exception) {
+            Log.w(AUTH_LOG_TAG, "[AutoSignIn] No completado: ${e.javaClass.simpleName}: ${e.message}")
             onUnauthenticated()
         }
     }
@@ -139,38 +273,93 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {},
 ) {
+    Log.d(AUTH_LOG_TAG, "[Inicio] Usuario pulsó 'Continuar con Google'")
+    logDebugSigningDiagnostics(context)
     val activity = context.findActivity() ?: run {
+        Log.e(AUTH_LOG_TAG, "[Inicio] context.findActivity() devolvió null")
         onAuthError("No se pudo iniciar sesión sin una pantalla activa.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Falta configuración de Google Sign-In (default_web_client_id).")
+    if (activity.isFinishing || activity.isDestroyed) {
+        Log.e(AUTH_LOG_TAG, "[Inicio] Activity en estado inválido (finishing=${activity.isFinishing}, destroyed=${activity.isDestroyed})")
+        onAuthError("La pantalla no está activa. Intenta nuevamente.")
         return
     }
+    val clientId = resolveWebClientId(context).getOrElse { err ->
+        Log.e(AUTH_LOG_TAG, "[Config] Error leyendo default_web_client_id: ${err.message}", err)
+        onAuthError("Falta o es inválida la configuración de Google Sign-In (default_web_client_id).")
+        return
+    }
+    Log.d(AUTH_LOG_TAG, "[Config] default_web_client_id cargado correctamente (len=${clientId.length})")
+
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
+
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            Log.d(AUTH_LOG_TAG, "[Selector] Abriendo selector de cuentas de Google")
+            val response = credentialManager.getCredential(activity, request)
+            val cred = response.credential
+            Log.d(AUTH_LOG_TAG, "[Credencial] Resultado recibido: class=${cred.javaClass.simpleName}, type=${cred.type}")
+
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                onAuthSuccess()
+                val googleCred = try {
+                    GoogleIdTokenCredential.createFrom(cred.data)
+                } catch (e: GoogleIdTokenParsingException) {
+                    Log.e(AUTH_LOG_TAG, "[Token] Error al interpretar GoogleIdTokenCredential", e)
+                    onAuthError("No se pudo leer la credencial de Google recibida.")
+                    return@launch
+                }
+
+                val token = googleCred.idToken
+                if (token.isBlank()) {
+                    Log.e(AUTH_LOG_TAG, "[Token] Google devolvió un ID token vacío")
+                    onAuthError("Google no entregó un token de identidad válido.")
+                    return@launch
+                }
+                Log.d(AUTH_LOG_TAG, "[Token] ID token obtenido correctamente (len=${token.length})")
+
+                Log.d(AUTH_LOG_TAG, "[FirebaseAuth] Ejecutando signInWithCredential")
+                val authResult = Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(token, null)
+                ).await()
+                val hasUser = authResult.user != null && Firebase.auth.currentUser != null
+                Log.d(AUTH_LOG_TAG, "[FirebaseAuth] signInWithCredential completado: authenticated=$hasUser")
+
+                if (hasUser) {
+                    Log.d(AUTH_LOG_TAG, "[Sesión] Notificando éxito a la pantalla principal")
+                    onAuthSuccess()
+                } else {
+                    Log.e(AUTH_LOG_TAG, "[FirebaseAuth] signInWithCredential terminó sin usuario activo")
+                    onAuthError("Firebase no confirmó el inicio de sesión. Intenta nuevamente.")
+                }
             } else {
-                onAuthError("Tipo de credencial inesperado.")
+                Log.e(AUTH_LOG_TAG, "[Credencial] Tipo inesperado recibido: class=${cred.javaClass.simpleName}, type=${cred.type}")
+                onAuthError("Tipo de credencial inesperado (${cred.type}).")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            Log.w(AUTH_LOG_TAG, "[Selector] GetCredentialCancellationException type=${e.type}, message=${e.message}", e)
+            if (!isLikelyUserDismissal(e.message)) {
+                val detail = e.message?.takeIf { it.isNotBlank() } ?: e.type
+                onAuthError("Google canceló o rechazó el inicio de sesión ($detail). Verifica SHA-1, paquete y cliente OAuth en Firebase.")
+            } else {
+                Log.d(AUTH_LOG_TAG, "[Selector] Selector cerrado/cancelado")
+                onAuthCancelled()
+            }
+        } catch (e: GetCredentialException) {
+            Log.e(AUTH_LOG_TAG, "[Selector] GetCredentialException class=${e.javaClass.simpleName}, type=${e.type}, message=${e.message}", e)
+            onAuthError(mapCredentialExceptionMessage(e))
+        } catch (e: FirebaseAuthException) {
+            Log.e(AUTH_LOG_TAG, "[FirebaseAuth] Fallo en autenticación code=${e.errorCode}, message=${e.message}", e)
+            onAuthError(mapFirebaseAuthErrorMessage(e))
         } catch (e: CancellationException) {
+            Log.w(AUTH_LOG_TAG, "[Selector] Corrutina cancelada antes de finalizar")
             throw e
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "No se pudo iniciar sesión con Google.")
+            Log.e(AUTH_LOG_TAG, "[Error] Error inesperado en Google Sign-In: ${e.javaClass.simpleName}", e)
+            onAuthError(e.localizedMessage?.takeIf { it.isNotBlank() } ?: "No se pudo iniciar sesión con Google.")
         }
     }
 }
