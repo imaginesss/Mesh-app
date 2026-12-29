@@ -74,6 +74,65 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Configurar app/google-services.json desde secreto
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 --decode > app/google-services.json
+            echo "app/google-services.json generado desde el secreto GOOGLE_SERVICES_JSON_BASE64."
+          elif [ ! -f "app/google-services.json" ]; then
+            echo "::error::Falta el secreto GOOGLE_SERVICES_JSON_BASE64 y no existe app/google-services.json en el repositorio."
+            exit 1
+          else
+            echo "app/google-services.json ya está presente en el repositorio."
+          fi
+
+          python3 - <<'PY'
+          import json, sys
+
+          path = "app/google-services.json"
+          expected_pkg = "com.aistudio.mesh.kqvpzm"
+          try:
+              with open(path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"::error::app/google-services.json no es un JSON válido: {type(exc).__name__}")
+              sys.exit(1)
+
+          project_info = data.get("project_info") or {}
+          if not project_info.get("project_id") or not project_info.get("project_number"):
+              print("::error::app/google-services.json no contiene project_info.project_id o project_number.")
+              sys.exit(1)
+
+          clients = data.get("client") or []
+          matched = None
+          for c in clients:
+              pkg = (c.get("client_info") or {}).get("android_client_info", {}).get("package_name")
+              if pkg == expected_pkg:
+                  matched = c
+                  break
+
+          if matched is None:
+              print(f"::error::app/google-services.json no contiene un cliente Android para {expected_pkg}.")
+              sys.exit(1)
+
+          oauths = matched.get("oauth_client") or []
+          other_oauths = ((matched.get("services") or {}).get("appinvite_service") or {}).get("other_platform_oauth_client") or []
+          has_web_client = any(o.get("client_type") == 3 and o.get("client_id") for o in oauths + other_oauths)
+          has_api_key = bool(matched.get("api_key"))
+
+          if not has_api_key:
+              print("::error::app/google-services.json no contiene api_key para el cliente Android.")
+              sys.exit(1)
+          if not has_web_client:
+              print("::error::app/google-services.json no contiene un cliente OAuth tipo 3 (Web), necesario para generar default_web_client_id.")
+              sys.exit(1)
+
+          print("Validación OK: package_name coincide, api_key presente y OAuth Web (client_type=3) configurado.")
+          PY
+
       - name: Compilar APK de depuración
         run: ./gradlew --no-daemon assembleDebug
 
